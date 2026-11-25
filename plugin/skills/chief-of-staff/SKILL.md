@@ -71,26 +71,42 @@ Accept one piece at a time, and rerun the checks after each.
 
 - **Quiet on routine.** No progress chatter. The user reads the status view when they want to.
 - **Loud on what is theirs:** a decision only they can make, a limit you need lifted, a result that changes the plan. Give your recommendation with it, and carry on with everything that doesn't depend on their answer.
+- **Restate open questions in full, every time.** End each report with the questions still waiting on the user. Write each one so it stands alone: the question in bold, the context they need to answer it, the options, and your pick. Never a short label like "nav cuts yes/no" that sends them back up the chat to find what you meant.
 - **Send finished work when it's ready.** Don't hold it back to offer a menu.
 - **Every report says what you checked and what you didn't.** If you told the user something that turned out wrong, say so plainly in the next message.
 - **Hand-over at the end:** how to try it, what was built, the calls you made on your own, the "not verified" list, the decisions still open, and what's left to clean up.
 
 ## Status view
 
-Keep one short view the user can glance at without asking: a pane beside the chat if their setup has one, otherwise a file whose path you give them once.
+Keep one short view the user can glance at without asking: a Markdown file, `status.md`, in your scratchpad or a temp folder. Write it in this shape, questions first:
+
+```markdown
+# <goal>
+
+## Needs you
+1. **Hide the 4 unbuilt nav items?** Today, Inbox, People and Insights show "Soon". I say hide them until each is built.
+
+## Working
+- `layout-b` page frame and side panel: building
+
+## Done
+- Audit; layout B chosen
+```
+
+- **Needs you** holds every open question, each standing alone: the question in bold, the context, your pick. Leave the section empty when nothing waits on the user. Never reuse a number: when #1 closes, #2 stays #2 and the next new question gets #3, so "2: yes" can't land on the wrong question. Use the same numbers in chat.
+- **Working** has one line per worker: its name, its task, where it is. Put blocked work here with the word "blocked" and why.
+- **Done** stays short. Fold old items into one line.
+- Rewrite the file at every change: a plan arrives, a worker starts or finishes, a piece is accepted, a decision opens or closes. Don't write the time; the viewer shows the file's age.
+
+Show it with the viewer in this skill's folder, `scripts/status.py`. It colors the sections, wraps to the pane width and redraws every 2 s. It turns the age red after 15 minutes without a change and shows blocked work in red. When a question is added, it rings the terminal bell and puts the count in the pane title. It needs only `python3`:
 
 ```
-<goal>                      updated 14:05
-DONE     ...
-RUN      <worker>  <task>: <where it is>
-BLOCKED  ...
-WAITING ON YOU  ...
-NEXT     ...
+python3 <this skill's folder>/scripts/status.py <path to status.md>
 ```
 
-- Rewrite it at every change: a plan arrives, a worker starts or finishes, a piece is accepted, a decision opens or closes.
-- Put the time on the top line so a stale view shows.
-- Read it back after the first write to confirm it shows.
+- If you can open a pane beside the chat (tmux, a terminal app's own command line, or whatever the user's setup offers), run the viewer there and check once that it shows.
+- Otherwise give the user that command once, to run in a second terminal window.
+- Without `python3`, the file is still plain Markdown: give them its path.
 
 ## Cleaning up
 

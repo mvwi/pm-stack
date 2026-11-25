@@ -1,0 +1,113 @@
+#!/usr/bin/env python3
+"""Show a chief-of-staff status file in a terminal pane, redrawn every 2 s.
+
+The file is plain Markdown: a `# Goal` line, then `## Needs you`, `## Working`
+and `## Done` sections. This script adds the colour, wrapping and age; the
+model only writes text.
+
+Usage: status.py FILE [--once]
+"""
+import os
+import re
+import shutil
+import sys
+import textwrap
+import time
+
+BOLD, DIM, RESET = "\033[1m", "\033[2m", "\033[0m"
+YELLOW, CYAN, GREEN, RED = "\033[33m", "\033[36m", "\033[32m", "\033[31m"
+SECTION_COLOR = {"needs you": YELLOW, "working": CYAN, "done": DIM}
+
+
+def inline(text):
+    text = re.sub(r"\*\*(.+?)\*\*", BOLD + r"\1" + RESET, text)
+    return re.sub(r"`(.+?)`", CYAN + r"\1" + RESET, text)
+
+
+def age(path):
+    secs = int(time.time() - os.path.getmtime(path))
+    if secs < 60:
+        return f"{secs}s ago", DIM
+    mins = secs // 60
+    # A view untouched for 15 minutes is likely stale; make that visible.
+    return (f"{mins}m ago", RED if mins >= 15 else DIM)
+
+
+def render(path, width):
+    lines = open(path).read().splitlines()
+    sections = {}
+    current = None
+    for line in lines:
+        if line.startswith("## "):
+            current = line[3:].strip()
+            sections[current] = []
+        elif current and line.strip():
+            sections[current].append(line)
+    out = []
+    needs = 0
+    title = next((l[2:] for l in lines if l.startswith("# ")), "Status")
+    when, color = age(path)
+    out.append(f"{BOLD}{title}{RESET}  {color}{when}{RESET}")
+    for name, body in sections.items():
+        key = name.lower()
+        tint = SECTION_COLOR.get(key, "")
+        items = [l for l in body if re.match(r"\s*(\d+\.|-)\s+(?!(none|nothing|-)\s*$)", l, re.I)]
+        if key == "needs you":
+            needs = len(items)
+        out.append("")
+        if key == "needs you" and not items:
+            out.append(f"{GREEN}{BOLD}Needs you: nothing{RESET}")
+            continue
+        count = f" ({len(items)})" if key == "needs you" else ""
+        out.append(f"{tint}{BOLD}{name.upper()}{count}{RESET}")
+        for line in body:
+            indent = len(line) - len(line.lstrip())
+            m = re.match(r"(\s*)(\d+\.|-)\s+(.*)", line)
+            if m:
+                marker, text = m.group(2), m.group(3)
+                lead = " " * indent + marker + " "
+                rest = " " * len(lead)
+            else:
+                text, lead, rest = line.strip(), " " * indent, " " * indent
+            wrapped = textwrap.wrap(text, max(width - len(lead), 20)) or [""]
+            for i, part in enumerate(wrapped):
+                prefix = lead if i == 0 else rest
+                if i == 0 and m and key == "needs you":
+                    prefix = prefix.replace(marker, YELLOW + BOLD + marker + RESET)
+                body_text = inline(part)
+                if key == "done":
+                    body_text = DIM + part + RESET
+                elif key == "working" and "blocked" in text.lower():
+                    if i == 0 and m:
+                        prefix = prefix.replace(marker, "✕", 1)
+                    body_text = RED + inline(part).replace(RESET, RESET + RED) + RESET
+                out.append(prefix + body_text)
+    return "\n".join(out), title, needs
+
+
+def main():
+    if len(sys.argv) < 2:
+        sys.exit(__doc__)
+    path = sys.argv[1]
+    once = "--once" in sys.argv
+    seen = None
+    while True:
+        width = shutil.get_terminal_size((60, 20)).columns - 1
+        try:
+            screen, title, needs = render(path, width)
+        except FileNotFoundError:
+            screen, title, needs = f"{DIM}waiting for {path}{RESET}", "Status", 0
+        if once:
+            print(screen)
+            return
+        # Pane/tab title shows open questions even when the pane is out of sight.
+        label = f"{title}: {needs} need you" if needs else title
+        # Ring only when a question is added after the first draw.
+        bell = "\a" if seen is not None and needs > seen else ""
+        seen = needs
+        print(f"\033]0;{label}\a" + bell + "\033[H\033[2J" + screen, flush=True)
+        time.sleep(2)
+
+
+if __name__ == "__main__":
+    main()
