@@ -34,7 +34,9 @@ def age(path):
 
 
 def render(path, width):
-    lines = open(path).read().splitlines()
+    # The file may quote worker or web text; drop control codes so it can't drive the terminal.
+    text = re.sub(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]", "", open(path).read())
+    lines = text.splitlines()
     sections = {}
     current = None
     for line in lines:
