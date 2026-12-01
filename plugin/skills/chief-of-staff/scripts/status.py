@@ -10,6 +10,7 @@ Usage: status.py FILE [--once]
 import os
 import re
 import shutil
+import signal
 import sys
 import textwrap
 import time
@@ -93,22 +94,40 @@ def main():
     path = sys.argv[1]
     once = "--once" in sys.argv
     seen = None
-    while True:
-        width = shutil.get_terminal_size((60, 20)).columns - 1
-        try:
-            screen, title, needs = render(path, width)
-        except FileNotFoundError:
-            screen, title, needs = f"{DIM}waiting for {path}{RESET}", "Status", 0
-        if once:
-            print(screen)
-            return
-        # Pane/tab title shows open questions even when the pane is out of sight.
-        label = f"{title}: {needs} need you" if needs else title
-        # Ring only when a question is added after the first draw.
-        bell = "\a" if seen is not None and needs > seen else ""
-        seen = needs
-        print(f"\033]0;{label}\a" + bell + "\033[H\033[2J" + screen, flush=True)
-        time.sleep(2)
+    # Turn kill/hangup into a normal exit so the finally block restores the screen.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    signal.signal(signal.SIGHUP, lambda *_: sys.exit(0))
+    if not once:
+        # Alternate screen has no scrollback, so old frames can't pile up there.
+        print("\033[?1049h\033[?25l", end="", flush=True)
+    try:
+        while True:
+            cols, rows = shutil.get_terminal_size((60, 20))
+            try:
+                screen, title, needs = render(path, cols - 1)
+            except FileNotFoundError:
+                screen, title, needs = f"{DIM}waiting for {path}{RESET}", "Status", 0
+            if once:
+                print(screen)
+                return
+            lines = screen.split("\n")
+            # Never print past the last row, or the screen scrolls. Done is last, so it goes first.
+            if len(lines) > rows:
+                lines = lines[: rows - 1] + [f"{DIM}… {len(lines) - rows + 1} more lines{RESET}"]
+            # Pane/tab title shows open questions even when the pane is out of sight.
+            label = f"{title}: {needs} need you" if needs else title
+            # Ring only when a question is added after the first draw.
+            bell = "\a" if seen is not None and needs > seen else ""
+            seen = needs
+            # Overwrite in place instead of clearing, so the pane doesn't flicker.
+            frame = "\033[K\n".join(lines) + "\033[K\033[J"
+            print(f"\033]0;{label}\a{bell}\033[H{frame}", end="", flush=True)
+            time.sleep(2)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        if not once:
+            print("\033[?25h\033[?1049l", end="", flush=True)
 
 
 if __name__ == "__main__":
